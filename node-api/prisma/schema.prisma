@@ -1,0 +1,80 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String         @id @default(uuid())
+  email         String         @unique
+  passwordHash  String
+  name          String?
+  createdAt     DateTime       @default(now())
+  loans         Loan[]
+  conversations Conversation[]
+}
+
+model Loan {
+  id            String         @id @default(uuid())
+  userId        String
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  principal     Float
+  outstanding   Float
+  interestRate  Float          @default(0)
+  dueDate       DateTime?
+  status        String         @default("ACTIVE") // ACTIVE | CLOSED | DEFAULTED
+  createdAt     DateTime       @default(now())
+  conversations Conversation[]
+
+  @@index([userId])
+}
+
+model Conversation {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  loanId     String?
+  loan       Loan?     @relation(fields: [loanId], references: [id], onDelete: SetNull)
+  state      String    @default("INIT")
+  entities   Json      @default("{}")
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  messages   Message[]
+  plans      Plan[]
+
+  @@index([userId])
+  @@index([loanId])
+}
+
+model Message {
+  id             String       @id @default(uuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           String       // "user" | "assistant" | "system"
+  content        String
+  stateAtMessage String?
+  confidence     Float?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId])
+}
+
+model Plan {
+  id             String       @id @default(uuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  type           String       // FULL | PARTIAL | DEFERRED | INSTALLMENT
+  amount         Float
+  dueDate        DateTime?
+  installments   Int?
+  status         String       @default("PROPOSED") // PROPOSED | ACCEPTED | REJECTED | COUNTERED | CANCELLED
+  meta           Json         @default("{}")
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([conversationId])
+}
